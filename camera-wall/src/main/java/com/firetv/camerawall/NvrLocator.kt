@@ -352,6 +352,7 @@ class DvripClient(private val host: String, private val port: Int) : Closeable {
     }
 
     companion object {
+        const val DEFAULT_PORT = 34567
         private const val MSG_LOGIN = 1000
         private const val CONNECT_TIMEOUT_MS = 5000
         private const val READ_TIMEOUT_MS = 5000

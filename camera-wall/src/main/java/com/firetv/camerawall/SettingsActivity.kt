@@ -25,6 +25,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var gridGroup: RadioGroup
     private lateinit var streamGroup: RadioGroup
     private lateinit var feedsEdit: EditText
+    private lateinit var nvrHostEdit: EditText
     private lateinit var nvrUserEdit: EditText
     private lateinit var nvrPasswordEdit: EditText
     private lateinit var statusText: TextView
@@ -41,6 +42,7 @@ class SettingsActivity : AppCompatActivity() {
         gridGroup = findViewById(R.id.gridGroup)
         streamGroup = findViewById(R.id.streamGroup)
         feedsEdit = findViewById(R.id.feedsEdit)
+        nvrHostEdit = findViewById(R.id.nvrHostEdit)
         nvrUserEdit = findViewById(R.id.nvrUserEdit)
         nvrPasswordEdit = findViewById(R.id.nvrPasswordEdit)
         statusText = findViewById(R.id.statusText)
@@ -59,6 +61,7 @@ class SettingsActivity : AppCompatActivity() {
             streamGroup.check(R.id.streamHls)
         }
         feedsEdit.setText(store.feedsText)
+        nvrHostEdit.setText(store.nvrHost)
         nvrUserEdit.setText(store.nvrUser)
         nvrPasswordEdit.setText(store.nvrPassword)
 
@@ -103,6 +106,7 @@ class SettingsActivity : AppCompatActivity() {
             selectedGridSize(),
             selectedStreamType(),
             text,
+            cleanHost(nvrHostEdit.text.toString()) ?: nvrHostEdit.text.toString().trim(),
             nvrUserEdit.text.toString().trim().ifEmpty { SettingsStore.DEFAULT_NVR_USER },
             nvrPasswordEdit.text.toString()
         )
@@ -116,6 +120,8 @@ class SettingsActivity : AppCompatActivity() {
         scanning = true
         val user = nvrUserEdit.text.toString().trim().ifEmpty { SettingsStore.DEFAULT_NVR_USER }
         val password = nvrPasswordEdit.text.toString()
+        val hostText = nvrHostEdit.text.toString().trim()
+        val host = if (hostText.isEmpty()) null else cleanHost(hostText)
         val hadFeeds = feedsEdit.text.toString().trim().isNotEmpty()
         showStatus(getString(R.string.nvr_searching), isError = false)
 
@@ -124,51 +130,60 @@ class SettingsActivity : AppCompatActivity() {
             var feeds: List<CameraFeed>? = null
             var message = ""
             try {
-                val found = NvrLocator.findNvrs(3000)
-                if (found.isEmpty()) {
-                    message = getString(R.string.nvr_not_found)
+                if (hostText.isNotEmpty() && host == null) {
+                    message = getString(R.string.nvr_bad_host, hostText)
                 } else {
-                    var nvr: FoundNvr? = null
-                    var titles: List<String> = emptyList()
-                    var lastError: String? = null
-                    for (candidate in found) {
-                        val client = DvripClient(candidate.host, candidate.port)
-                        try {
-                            client.login(user, password)
-                            titles = client.channelTitles()
-                            nvr = candidate
-                            break
-                        } catch (e: NvrException) {
-                            lastError = e.message
-                        } catch (e: Exception) {
-                            lastError = e.javaClass.simpleName
-                        } finally {
-                            client.close()
-                        }
-                    }
-                    val device = nvr
-                    if (device == null) {
-                        message = getString(
-                            R.string.nvr_login_failed,
-                            lastError ?: getString(R.string.nvr_unknown_error)
-                        )
+                    // Use the entered address when present; otherwise search the local network.
+                    val found = if (host != null) {
+                        listOf(FoundNvr(host, DvripClient.DEFAULT_PORT, "NVR", 0))
                     } else {
-                        val count = when {
-                            titles.isNotEmpty() -> titles.size
-                            device.channels > 0 -> device.channels
-                            else -> 1
-                        }.coerceIn(1, DvripClient.MAX_CHANNELS)
-                        feeds = (1..count).map { channel ->
-                            val rawName = titles.getOrNull(channel - 1)?.trim().orEmpty()
-                            val name = rawName.ifEmpty { "Camera $channel" }
-                                .replace("|", "-")
-                                .replace("\n", " ")
-                                .replace("\r", " ")
-                            CameraFeed(name, NvrLocator.rtspUrl(device.host, user, password, channel))
+                        NvrLocator.findNvrs(3000)
+                    }
+                    if (found.isEmpty()) {
+                        message = getString(R.string.nvr_not_found)
+                    } else {
+                        var nvr: FoundNvr? = null
+                        var titles: List<String> = emptyList()
+                        var lastError: String? = null
+                        for (candidate in found) {
+                            val client = DvripClient(candidate.host, candidate.port)
+                            try {
+                                client.login(user, password)
+                                titles = client.channelTitles()
+                                nvr = candidate
+                                break
+                            } catch (e: NvrException) {
+                                lastError = e.message
+                            } catch (e: Exception) {
+                                lastError = e.javaClass.simpleName
+                            } finally {
+                                client.close()
+                            }
                         }
-                        ok = true
-                        val base = getString(R.string.nvr_found, device.host, count)
-                        message = if (hadFeeds) base + "\n" + getString(R.string.nvr_replaced) else base
+                        val device = nvr
+                        if (device == null) {
+                            message = getString(
+                                R.string.nvr_login_failed,
+                                lastError ?: getString(R.string.nvr_unknown_error)
+                            )
+                        } else {
+                            val count = when {
+                                titles.isNotEmpty() -> titles.size
+                                device.channels > 0 -> device.channels
+                                else -> 1
+                            }.coerceIn(1, DvripClient.MAX_CHANNELS)
+                            feeds = (1..count).map { channel ->
+                                val rawName = titles.getOrNull(channel - 1)?.trim().orEmpty()
+                                val name = rawName.ifEmpty { "Camera $channel" }
+                                    .replace("|", "-")
+                                    .replace("\n", " ")
+                                    .replace("\r", " ")
+                                CameraFeed(name, NvrLocator.rtspUrl(device.host, user, password, channel))
+                            }
+                            ok = true
+                            val base = getString(R.string.nvr_found, device.host, count)
+                            message = if (hadFeeds) base + "\n" + getString(R.string.nvr_replaced) else base
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -187,6 +202,20 @@ class SettingsActivity : AppCompatActivity() {
                 showStatus(message, isError = !ok)
             }
         }
+    }
+
+    /** Removes a scheme, path or port from the NVR address. Returns null when it looks invalid. */
+    private fun cleanHost(text: String): String? {
+        val cleaned = text.trim()
+            .removePrefix("rtsp://")
+            .removePrefix("http://")
+            .removePrefix("https://")
+            .substringBefore('/')
+            .substringBefore(':')
+            .trim()
+        if (cleaned.isEmpty()) return null
+        if (!cleaned.all { it.isLetterOrDigit() || it == '.' || it == '-' }) return null
+        return cleaned
     }
 
     private fun testConnection() {
