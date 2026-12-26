@@ -18,7 +18,10 @@ import java.security.MessageDigest
 data class FoundNvr(val host: String, val port: Int, val name: String, val channels: Int)
 
 /** A problem while talking to the NVR. The message is shown to the user in Settings. */
-class NvrException(message: String) : Exception(message)
+open class NvrException(message: String) : Exception(message)
+
+/** The NVR answered on the right port, but refused the login (for example code 203). */
+class NvrLoginException(message: String) : NvrException(message)
 
 /**
  * Talks to EseeCloud / XMEye (Xiongmai) NVRs on the local network.
@@ -36,6 +39,35 @@ object NvrLocator {
     private const val DISCOVERY_MSG_ID = 1530
     private const val DISCOVERY_REPLY_ID = 1531
     private const val DEFAULT_DVRIP_PORT = 34567
+
+    /** Ports that NVRs and cameras often use for local control, web, RTSP and P2P. */
+    val COMMON_PORTS = intArrayOf(34567, 34568, 554, 8554, 10554, 80, 8000, 8080, 8899, 5000, 10000)
+
+    /** Ports that may speak the XMeye DVRIP control protocol. */
+    val DVRIP_PORTS = intArrayOf(34567, 34568, 8000, 8080, 80, 8899, 5000, 10000)
+
+    /** RTSP ports in the order the app prefers them. */
+    val RTSP_PORTS = intArrayOf(554, 8554, 10554, 1554)
+
+    /** Quick check of which TCP ports on [host] accept a connection. */
+    fun openPorts(host: String): List<Int> {
+        val open = ArrayList<Int>()
+        for (port in COMMON_PORTS) {
+            try {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(host, port), PORT_PROBE_TIMEOUT_MS)
+                    open.add(port)
+                }
+            } catch (_: Exception) {
+                // Closed or filtered.
+            }
+        }
+        return open
+    }
+
+    /** Picks the RTSP port to put in the camera links. Defaults to 554. */
+    fun pickRtspPort(openPorts: List<Int>): Int =
+        RTSP_PORTS.firstOrNull { it in openPorts } ?: 554
 
     /** Finds recorders on the same network. Waits [timeoutMs] for replies. */
     fun findNvrs(timeoutMs: Long = 3000): List<FoundNvr> {
@@ -75,11 +107,17 @@ object NvrLocator {
     }
 
     /** Builds an RTSP link in the XMeye format. The channel number starts at 1. */
-    fun rtspUrl(host: String, userName: String, password: String, channel: Int): String {
+    fun rtspUrl(
+        host: String,
+        rtspPort: Int,
+        userName: String,
+        password: String,
+        channel: Int
+    ): String {
         val encodedUser = URLEncoder.encode(userName, "UTF-8").replace("+", "%20")
         // XMeye RTSP links take the 8-character Sofia hash in place of the password.
         val encodedPass = sofiaHash(password)
-        return "rtsp://$host:554/user=$encodedUser&password=$encodedPass" +
+        return "rtsp://$host:$rtspPort/user=$encodedUser&password=$encodedPass" +
             "&channel=$channel&stream=0.sdp?real_stream"
     }
 
@@ -174,6 +212,8 @@ object NvrLocator {
         return "$b0.$b1.$b2.$b3"
     }
 
+    private const val PORT_PROBE_TIMEOUT_MS = 350
+
     internal fun le16(data: ByteArray, offset: Int): Int =
         (data[offset].toInt() and 0xFF) or ((data[offset + 1].toInt() and 0xFF) shl 8)
 
@@ -233,7 +273,7 @@ class DvripClient(private val host: String, private val port: Int) : Closeable {
             .put("UserName", userName)
         val reply = request(MSG_LOGIN, payload)
         val ret = reply.optInt("Ret", -1)
-        if (ret != 100 && ret != 515) throw NvrException(loginError(ret))
+        if (ret != 100 && ret != 515) throw NvrLoginException(loginError(ret))
         val sessionText = reply.optString("SessionID").trim()
         session = sessionText.removePrefix("0x").removePrefix("0X").toLongOrNull(16) ?: 0L
         channelCount = reply.optString("ChannelNum").trim().toIntOrNull() ?: 0

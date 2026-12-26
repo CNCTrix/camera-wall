@@ -128,8 +128,13 @@ links for you. The Fire TV and the NVR must be on the same network.
 
 Notes:
 
-- The search uses the local XMeye control protocol (UDP 34569 for search, TCP 34567 for login). It
-  does not use the EseeCloud cloud service.
+- The search uses the local XMeye control protocol (UDP 34569 for search, TCP 34567 for login).
+  It does not use the EseeCloud cloud service.
+- With an NVR address, the app first checks which common ports are open on the hub (34567, 34568,
+  554, 8554, 10554, 80, 8000, 8080, 8899, 5000, 10000). It tries the login on the open control
+  ports and puts the first open RTSP port in the links (554 when none is found).
+- If the login fails, the message also lists the open TCP ports on the hub. That shows if a port
+  is blocked or if the hub uses a different service. Copy that message when you ask for help.
 - The generated link puts the 8-character Sofia password hash in `password=`. Some firmware
   versions want the plain NVR password in the link instead. If a feed does not play, edit that
   camera line in **Cameras** and put the plain password after `password=`.

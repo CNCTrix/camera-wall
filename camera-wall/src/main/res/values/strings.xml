@@ -31,6 +31,9 @@
     <string name="nvr_found">Found NVR at %1$s. Added %2$d cameras. Press Save to use them.</string>
     <string name="nvr_replaced">The new list replaced the old camera list.</string>
     <string name="nvr_login_failed">NVR login failed: %1$s</string>
+    <string name="nvr_no_service">The hub did not answer as an EseeCloud / XMeye NVR on any port the app tried.</string>
+    <string name="nvr_ports_none">No open ports found on %1$s. Check that the Fire TV is on the same Wi-Fi as the hub.</string>
+    <string name="nvr_ports_open">Open TCP ports on %1$s: %2$s</string>
     <string name="nvr_unknown_error">unknown error</string>
     <string name="label_cameras">Cameras</string>
     <string name="hint_cameras">One camera per line: Name | URL\nLines that start with # are ignored. JSON like [{"name":"Front","url":"..."}] also works.</string>

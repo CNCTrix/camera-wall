@@ -167,29 +167,57 @@ class SettingsActivity : AppCompatActivity() {
                     } else {
                         var nvr: FoundNvr? = null
                         var titles: List<String> = emptyList()
-                        var lastError: String? = null
+                        var authError: String? = null
+                        var openPorts: List<Int> = emptyList()
                         for (candidate in found) {
-                            val client = DvripClient(candidate.host, candidate.port)
-                            try {
-                                client.login(user, password)
-                                titles = client.channelTitles()
-                                nvr = candidate
-                                break
-                            } catch (e: NvrException) {
-                                lastError = e.message
-                            } catch (e: Exception) {
-                                lastError = e.javaClass.simpleName
-                            } finally {
-                                client.close()
+                            val hostOpen = NvrLocator.openPorts(candidate.host)
+                            if (hostOpen.isNotEmpty()) openPorts = hostOpen
+                            // Try the known port first, then every open port that may speak DVRIP.
+                            val tryPorts = ArrayList<Int>()
+                            if (hostOpen.isEmpty() || candidate.port in hostOpen) tryPorts.add(candidate.port)
+                            for (port in NvrLocator.DVRIP_PORTS) {
+                                if (port in hostOpen && port !in tryPorts) tryPorts.add(port)
                             }
+                            for (port in tryPorts) {
+                                val client = DvripClient(candidate.host, port)
+                                try {
+                                    client.login(user, password)
+                                    titles = client.channelTitles()
+                                    nvr = candidate.copy(port = port)
+                                    break
+                                } catch (e: NvrLoginException) {
+                                    // The NVR answered on this port and refused the user or password.
+                                    authError = e.message
+                                    break
+                                } catch (_: NvrException) {
+                                    // Not the control service. Try the next port.
+                                } catch (_: Exception) {
+                                    // Not the control service. Try the next port.
+                                } finally {
+                                    client.close()
+                                }
+                            }
+                            if (nvr != null || authError != null) break
                         }
                         val device = nvr
                         if (device == null) {
-                            message = getString(
-                                R.string.nvr_login_failed,
-                                lastError ?: getString(R.string.nvr_unknown_error)
-                            )
+                            val base = if (authError != null) {
+                                getString(R.string.nvr_login_failed, authError)
+                            } else {
+                                getString(R.string.nvr_no_service)
+                            }
+                            val portsLine = if (openPorts.isEmpty()) {
+                                getString(R.string.nvr_ports_none, found.first().host)
+                            } else {
+                                getString(
+                                    R.string.nvr_ports_open,
+                                    found.first().host,
+                                    openPorts.joinToString(", ")
+                                )
+                            }
+                            message = base + "\n" + portsLine
                         } else {
+                            val rtspPort = NvrLocator.pickRtspPort(openPorts)
                             val count = when {
                                 titles.isNotEmpty() -> titles.size
                                 device.channels > 0 -> device.channels
@@ -201,7 +229,10 @@ class SettingsActivity : AppCompatActivity() {
                                     .replace("|", "-")
                                     .replace("\n", " ")
                                     .replace("\r", " ")
-                                CameraFeed(name, NvrLocator.rtspUrl(device.host, user, password, channel))
+                                CameraFeed(
+                                    name,
+                                    NvrLocator.rtspUrl(device.host, rtspPort, user, password, channel)
+                                )
                             }
                             ok = true
                             val base = getString(R.string.nvr_found, device.host, count)
