@@ -98,6 +98,38 @@ share that output.
 4. Press **Test connection** to check each URL. The result shows OK or the error for each camera.
 5. Press **Save**. The grid starts playing.
 
+### Find the NVR with the device user and password
+
+Camera Wall can find an EseeCloud / XMEye (Xiongmai) NVR on the local network and build the RTSP
+links for you. The Fire TV and the NVR must be on the same network.
+
+1. In Settings, go to **EseeCloud / XMEye NVR on this network**.
+2. Enter the **NVR user** (usually `admin`) and the **NVR password**. This is the device login of
+   the NVR, not the EseeCloud cloud account. If you never changed it, the NVR user is `admin`.
+3. Press **Find NVR and cameras**. The app sends a local network search, logs in to the NVR and
+   reads the camera names.
+4. The camera list fills with one RTSP line per camera, for example:
+
+   ```
+   Front gate | rtsp://192.168.1.60:554/user=admin&password=Ab3dEf7h&channel=1&stream=0.sdp?real_stream
+   ```
+
+5. Press **Save**. The grid starts playing. The new list replaces the old camera list.
+
+Notes:
+
+- The search uses the local XMeye control protocol (UDP 34569 for search, TCP 34567 for login). It
+  does not use the EseeCloud cloud service.
+- The generated link puts the 8-character Sofia password hash in `password=`. Some firmware
+  versions want the plain NVR password in the link instead. If a feed does not play, edit that
+  camera line in **Cameras** and put the plain password after `password=`.
+- The generated links use the main stream (`stream=0`). For 6 feeds on an older Fire TV stick,
+  change `stream=0` to `stream=1` for the sub stream.
+- The NVR user and password are stored in the private settings file of the app. The generated
+  links contain the password hash, so treat the camera list as private.
+- Some newer NVR firmware needs an encrypted login (code 124). For those, enter the camera URLs by
+  hand as shown below.
+
 The camera list is a simple list, one camera per line:
 
 ```
@@ -110,8 +142,9 @@ Back yard | rtsp://user:pass@nvr-host:554/Streaming/Channels/301
 - A line without `|` uses the whole line as the URL and names the camera `Camera N`.
 - JSON is also accepted: `[{"name":"Front gate","url":"http://..."}]`.
 - Only `http://`, `https://`, `rtsp://` and `rtsps://` URLs are accepted.
-- No NVR address is built into the app. Get the exact EseeCloud stream URLs from your NVR (HLS
-  `.m3u8` links, or the NVR RTSP URL format with channel and substream).
+- No NVR address is built into the app. Use **Find NVR and cameras** to fill the list, or enter
+  the EseeCloud stream URLs from your NVR by hand (HLS `.m3u8` links, or the NVR RTSP URL format
+  with channel and substream).
 
 ## Playback behavior
 
@@ -156,32 +189,40 @@ Run this on the Fire TV after the install. The app is a debug build.
 1. **Apps row**: Camera Wall appears in the Fire TV Apps row with its icon and banner. The app
    starts from the Apps row and shows its full-screen screen.
 2. **D-pad focus**: focus is on the Settings button (orange highlight). OK opens Settings. In
-   Settings, the D-pad moves between grid size buttons, stream type buttons, the camera text box,
-   Save and Test connection. Every focused item is easy to see.
-3. **Settings storage**: save a camera list, close the app (Back twice), open it again. The list is
+   Settings, the D-pad moves between grid size buttons, stream type buttons, the NVR user box, the
+   NVR password box, **Find NVR and cameras**, the camera text box, Save and Test connection. Every
+   focused item is easy to see.
+3. **NVR search**: with the Fire TV and the NVR on the same network, enter the NVR user and
+   password and press **Find NVR and cameras**. The camera list fills with one RTSP line per
+   camera and the message says how many cameras were added. Press Save and check that the feeds
+   play. A wrong NVR password shows "Wrong NVR user or password (code 203)" and no crash. With no
+   NVR on the network, the app shows the not-found message and does not crash.
+4. **Settings storage**: save a camera list, close the app (Back twice), open it again. The list is
    still there. `adb logcat` shows no camera passwords.
-4. **Test connection**: a good URL reports OK. A wrong host or port reports an error (for example
+5. **Test connection**: a good URL reports OK. A wrong host or port reports an error (for example
    connection refused or timeout).
-5. **Feed**: with a valid HLS URL, the feed plays and the camera name shows under it. Try grid sizes
+6. **Feed**: with a valid HLS URL, the feed plays and the camera name shows under it. Try grid sizes
    1, 2, 4 and 6. Optional: switch to RTSP and test an `rtsp://` URL; record if the NVR test passes.
-6. **Network loss**: disconnect the Fire TV network (or turn off the Wi-Fi router for 15 s). The app
+7. **Network loss**: disconnect the Fire TV network (or turn off the Wi-Fi router for 15 s). The app
    shows the no-network message and does not crash. Reconnect the network. Feeds reconnect within
    about 5 s.
-7. **Stream drop**: block or restart one camera stream on the NVR. Only that feed shows
+8. **Stream drop**: block or restart one camera stream on the NVR. Only that feed shows
    "Reconnecting in 5 s" and it resumes on its own.
-8. **Back button**: one Back on the grid shows "Press Back again to exit" and does not close the
+9. **Back button**: one Back on the grid shows "Press Back again to exit" and does not close the
    app. Back in Settings only closes Settings.
-9. **Held Back key**: hold Back on the grid for 3 s and release. The grid shows "Press Back again
-   to exit" once and the app stays open. A held Back counts as one press. Open Settings and press
-   Back to return. One Back on the grid shows the message again and does not close the app.
-10. **Screen stays on**: leave the app open for 10 minutes without input. The Fire TV screensaver
+10. **Held Back key**: hold Back on the grid for 3 s and release. The grid shows "Press Back again
+    to exit" once and the app stays open. A held Back counts as one press. Open Settings and press
+    Back to return. One Back on the grid shows the message again and does not close the app.
+11. **Screen stays on**: leave the app open for 10 minutes without input. The Fire TV screensaver
     does not start.
-11. **Alexa**: say "Alexa, open Camera Wall". The app starts, or comes to the front if it is
+12. **Alexa**: say "Alexa, open Camera Wall". The app starts, or comes to the front if it is
     already open.
 
 ## Known limits
 
-- Camera Wall does not discover cameras. Enter the stream URLs from the NVR.
+- The NVR search uses the XMeye local protocol. Some newer NVR firmware needs an encrypted login
+  and cannot be found this way; for those, enter the stream URLs from the NVR by hand.
+- The EseeCloud cloud account is not used. The NVR checks its own device user and password.
 - Media3 RTSP does not support every NVR codec. Keep the RTSP option for cameras that stream H.264.
 - 6 feeds decode at the same time. On older Fire TV sticks, use the NVR substream (lower
   resolution) for the grid.

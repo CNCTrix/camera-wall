@@ -48,14 +48,34 @@ class SettingsStore(context: Context) {
             prefs.edit().putString(KEY_FEEDS_TEXT, value).apply()
         }
 
+    var nvrUser: String
+        get() = prefs.getString(KEY_NVR_USER, DEFAULT_NVR_USER) ?: DEFAULT_NVR_USER
+        set(value) {
+            prefs.edit().putString(KEY_NVR_USER, value).apply()
+        }
+
+    var nvrPassword: String
+        get() = prefs.getString(KEY_NVR_PASSWORD, "") ?: ""
+        set(value) {
+            prefs.edit().putString(KEY_NVR_PASSWORD, value).apply()
+        }
+
     fun feeds(): List<CameraFeed> = parseFeeds(feedsText)
 
-    fun save(gridSize: Int, streamType: StreamType, feedsText: String) {
+    fun save(
+        gridSize: Int,
+        streamType: StreamType,
+        feedsText: String,
+        nvrUser: String,
+        nvrPassword: String
+    ) {
         val safeGrid = if (gridSize in GRID_SIZES) gridSize else DEFAULT_GRID_SIZE
         prefs.edit()
             .putInt(KEY_GRID_SIZE, safeGrid)
             .putString(KEY_STREAM_TYPE, streamType.key)
             .putString(KEY_FEEDS_TEXT, feedsText)
+            .putString(KEY_NVR_USER, nvrUser)
+            .putString(KEY_NVR_PASSWORD, nvrPassword)
             .apply()
     }
 
@@ -64,6 +84,9 @@ class SettingsStore(context: Context) {
         private const val KEY_GRID_SIZE = "grid_size"
         private const val KEY_STREAM_TYPE = "stream_type"
         private const val KEY_FEEDS_TEXT = "feeds_text"
+        private const val KEY_NVR_USER = "nvr_user"
+        private const val KEY_NVR_PASSWORD = "nvr_password"
+        const val DEFAULT_NVR_USER = "admin"
 
         const val DEFAULT_GRID_SIZE = 4
         val GRID_SIZES = intArrayOf(1, 2, 4, 6)

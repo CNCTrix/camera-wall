@@ -25,7 +25,10 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var gridGroup: RadioGroup
     private lateinit var streamGroup: RadioGroup
     private lateinit var feedsEdit: EditText
+    private lateinit var nvrUserEdit: EditText
+    private lateinit var nvrPasswordEdit: EditText
     private lateinit var statusText: TextView
+    private var scanning = false
 
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -38,6 +41,8 @@ class SettingsActivity : AppCompatActivity() {
         gridGroup = findViewById(R.id.gridGroup)
         streamGroup = findViewById(R.id.streamGroup)
         feedsEdit = findViewById(R.id.feedsEdit)
+        nvrUserEdit = findViewById(R.id.nvrUserEdit)
+        nvrPasswordEdit = findViewById(R.id.nvrPasswordEdit)
         statusText = findViewById(R.id.statusText)
 
         val gridIds = mapOf(
@@ -54,9 +59,12 @@ class SettingsActivity : AppCompatActivity() {
             streamGroup.check(R.id.streamHls)
         }
         feedsEdit.setText(store.feedsText)
+        nvrUserEdit.setText(store.nvrUser)
+        nvrPasswordEdit.setText(store.nvrPassword)
 
         findViewById<View>(R.id.btnSave).setOnClickListener { save() }
         findViewById<View>(R.id.btnTest).setOnClickListener { testConnection() }
+        findViewById<View>(R.id.btnFindNvr).setOnClickListener { findNvr() }
 
         gridGroup.findViewById<RadioButton>(checkedGridId)?.requestFocus()
     }
@@ -91,9 +99,94 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
 
-        store.save(selectedGridSize(), selectedStreamType(), text)
+        store.save(
+            selectedGridSize(),
+            selectedStreamType(),
+            text,
+            nvrUserEdit.text.toString().trim().ifEmpty { SettingsStore.DEFAULT_NVR_USER },
+            nvrPasswordEdit.text.toString()
+        )
         Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    /** Finds the NVR on the local network, logs in with the device account and fills the list. */
+    private fun findNvr() {
+        if (scanning) return
+        scanning = true
+        val user = nvrUserEdit.text.toString().trim().ifEmpty { SettingsStore.DEFAULT_NVR_USER }
+        val password = nvrPasswordEdit.text.toString()
+        val hadFeeds = feedsEdit.text.toString().trim().isNotEmpty()
+        showStatus(getString(R.string.nvr_searching), isError = false)
+
+        executor.execute {
+            var ok = false
+            var feeds: List<CameraFeed>? = null
+            var message = ""
+            try {
+                val found = NvrLocator.findNvrs(3000)
+                if (found.isEmpty()) {
+                    message = getString(R.string.nvr_not_found)
+                } else {
+                    var nvr: FoundNvr? = null
+                    var titles: List<String> = emptyList()
+                    var lastError: String? = null
+                    for (candidate in found) {
+                        val client = DvripClient(candidate.host, candidate.port)
+                        try {
+                            client.login(user, password)
+                            titles = client.channelTitles()
+                            nvr = candidate
+                            break
+                        } catch (e: NvrException) {
+                            lastError = e.message
+                        } catch (e: Exception) {
+                            lastError = e.javaClass.simpleName
+                        } finally {
+                            client.close()
+                        }
+                    }
+                    val device = nvr
+                    if (device == null) {
+                        message = getString(
+                            R.string.nvr_login_failed,
+                            lastError ?: getString(R.string.nvr_unknown_error)
+                        )
+                    } else {
+                        val count = when {
+                            titles.isNotEmpty() -> titles.size
+                            device.channels > 0 -> device.channels
+                            else -> 1
+                        }.coerceIn(1, DvripClient.MAX_CHANNELS)
+                        feeds = (1..count).map { channel ->
+                            val rawName = titles.getOrNull(channel - 1)?.trim().orEmpty()
+                            val name = rawName.ifEmpty { "Camera $channel" }
+                                .replace("|", "-")
+                                .replace("\n", " ")
+                                .replace("\r", " ")
+                            CameraFeed(name, NvrLocator.rtspUrl(device.host, user, password, channel))
+                        }
+                        ok = true
+                        val base = getString(R.string.nvr_found, device.host, count)
+                        message = if (hadFeeds) base + "\n" + getString(R.string.nvr_replaced) else base
+                    }
+                }
+            } catch (e: Exception) {
+                message = getString(
+                    R.string.nvr_login_failed,
+                    e.message ?: getString(R.string.nvr_unknown_error)
+                )
+            }
+            mainHandler.post {
+                scanning = false
+                if (isFinishing || isDestroyed) return@post
+                val list = feeds
+                if (list != null) {
+                    feedsEdit.setText(list.joinToString("\n") { "${it.name} | ${it.url}" })
+                }
+                showStatus(message, isError = !ok)
+            }
+        }
     }
 
     private fun testConnection() {

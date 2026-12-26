@@ -99,6 +99,48 @@
             style="@style/SettingsLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:text="@string/label_nvr" />
+
+        <TextView
+            style="@style/SettingsHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/hint_nvr" />
+
+        <EditText
+            android:id="@+id/nvrUserEdit"
+            style="@style/TvEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/nvr_user_hint"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:maxLines="1" />
+
+        <EditText
+            android:id="@+id/nvrPasswordEdit"
+            style="@style/TvEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/nvr_password_hint"
+            android:importantForAutofill="no"
+            android:inputType="textPassword"
+            android:maxLines="1" />
+
+        <TextView
+            android:id="@+id/btnFindNvr"
+            style="@style/TvButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/nvr_find" />
+
+        <TextView
+            style="@style/SettingsLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:text="@string/label_cameras" />
 
         <TextView

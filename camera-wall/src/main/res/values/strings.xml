@@ -17,6 +17,17 @@
     <string name="stream_hls">HLS</string>
     <string name="stream_rtsp">RTSP</string>
     <string name="hint_stream_type">HLS uses http:// or https:// links (.m3u8). RTSP uses rtsp:// links. A link that starts with rtsp:// always uses RTSP.</string>
+    <string name="label_nvr">EseeCloud / XMEye NVR on this network</string>
+    <string name="hint_nvr">Enter the NVR device user and password. The app finds the NVR on your local network, logs in and adds one RTSP link per camera. The user is usually admin. Use the NVR device password, not the EseeCloud cloud account password.</string>
+    <string name="nvr_user_hint">NVR user (usually admin)</string>
+    <string name="nvr_password_hint">NVR password</string>
+    <string name="nvr_find">Find NVR and cameras</string>
+    <string name="nvr_searching">Searching for an NVR on the local network…</string>
+    <string name="nvr_not_found">No NVR found on this network. Check that the Fire TV and the NVR are on the same network.</string>
+    <string name="nvr_found">Found NVR at %1$s. Added %2$d cameras. Press Save to use them.</string>
+    <string name="nvr_replaced">The new list replaced the old camera list.</string>
+    <string name="nvr_login_failed">NVR login failed: %1$s</string>
+    <string name="nvr_unknown_error">unknown error</string>
     <string name="label_cameras">Cameras</string>
     <string name="hint_cameras">One camera per line: Name | URL\nLines that start with # are ignored. JSON like [{"name":"Front","url":"..."}] also works.</string>
     <string name="hint_feeds_edit">Front gate | http://nvr-host:port/live/ch0.m3u8</string>
