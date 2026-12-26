@@ -3,6 +3,7 @@ package com.firetv.camerawall
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
@@ -17,8 +18,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -660,9 +660,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         val videoFrame = FrameLayout(this)
-        val surfaceView = SurfaceView(this)
+        val textureView = TextureView(this)
         videoFrame.addView(
-            surfaceView,
+            textureView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -704,7 +704,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        return Kp2pTile(root, surfaceView, statusView, feed)
+        return Kp2pTile(root, textureView, statusView, feed)
     }
 
     private fun buildSource(feed: CameraFeed, type: StreamType): MediaSource {
@@ -928,7 +928,7 @@ class MainActivity : AppCompatActivity() {
     /** One kp2p camera cell: WebSocket session, MediaCodec decoder and status overlay. */
     private inner class Kp2pTile(
         override val root: LinearLayout,
-        private val surfaceView: SurfaceView,
+        private val textureView: TextureView,
         private val statusView: TextView,
         private val feed: CameraFeed
     ) : CameraTile {
@@ -936,6 +936,7 @@ class MainActivity : AppCompatActivity() {
         private var session: Kp2pSession? = null
         private var player: Kp2pVideoPlayer? = null
         private var audioPlayer: Kp2pAudioPlayer? = null
+        private var videoSurface: Surface? = null
         private var soundOn = false
         private var retrying = false
         private var active = false
@@ -947,19 +948,26 @@ class MainActivity : AppCompatActivity() {
         }
 
         init {
-            surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
-                override fun surfaceCreated(holder: SurfaceHolder) {
+            // TextureView is used (not SurfaceView) so digital zoom and pan work on the view.
+            textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                    videoSurface = Surface(st)
                     surfaceReady = true
                     if (active && isOnline) startStream()
                 }
 
-                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = Unit
 
-                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
                     surfaceReady = false
                     stopStream()
+                    videoSurface?.release()
+                    videoSurface = null
+                    return true
                 }
-            })
+
+                override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+            }
         }
 
         override fun resume() {
@@ -1002,7 +1010,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun setZoom(scale: Float, panX: Float, panY: Float) {
-            setViewZoom(surfaceView, scale, panX, panY)
+            setViewZoom(textureView, scale, panX, panY)
         }
 
         private fun startStream() {
@@ -1014,7 +1022,7 @@ class MainActivity : AppCompatActivity() {
             if (!isActive() || !surfaceReady || !isOnline) return
             handler.removeCallbacks(retryRunnable)
             retrying = false
-            val surface = surfaceView.holder.surface ?: return
+            val surface = videoSurface ?: return
             if (!surface.isValid) return
             showStatus(getString(R.string.connecting))
             val token = ++generation
@@ -1036,6 +1044,12 @@ class MainActivity : AppCompatActivity() {
                 object : Kp2pSession.Listener {
                     override fun onStreamInfo(codec: String, width: Int, height: Int, fps: Int) {
                         videoPlayer.setStreamInfo(codec, width, height, fps)
+                        // Match the TextureView buffer to the camera picture size.
+                        handler.post {
+                            if (token == generation && width > 0 && height > 0) {
+                                textureView.surfaceTexture?.setDefaultBufferSize(width, height)
+                            }
+                        }
                     }
 
                     override fun onFrame(data: ByteArray, keyFrame: Boolean) {
