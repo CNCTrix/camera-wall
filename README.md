@@ -1,4 +1,4 @@
-# Camera Feed
+# Live Grid
 
 A small Android TV app for Amazon Fire TV sticks. It shows a full-screen grid of live camera
 feeds from an EseeCloud NVR: 1, 2, 4 or 6 cells, with the camera name under each feed.
@@ -55,7 +55,7 @@ the launcher or any system setting.
 
 6. Select **Go**. When the download finishes, select **Install**. If Fire TV asks again, allow the
    install from Downloader.
-7. Select **Open**. Camera Feed is now in the Fire TV **Apps** row.
+7. Select **Open**. Live Grid is now in the Fire TV **Apps** row.
 
 ### Method 2: ADB from a computer
 
@@ -91,7 +91,7 @@ share that output.
 
 ## First start and Settings
 
-1. Open **Camera Feed**. With no feeds it shows a message and a **Settings** button in the
+1. Open **Live Grid**. With no feeds it shows a message and a **Settings** button in the
    top-right corner.
 2. Press OK on **Settings**, or hold OK, to open the settings screen.
 3. Set the grid size (1, 2, 4 or 6 cameras), the stream type (HLS or RTSP) and the camera list.
@@ -100,7 +100,7 @@ share that output.
 
 ### Find the NVR with the device user and password
 
-Camera Feed can find an EseeCloud / XMEye (Xiongmai) NVR on the local network and build the RTSP
+Live Grid can find an EseeCloud / XMEye (Xiongmai) NVR on the local network and build the RTSP
 links for you. The Fire TV and the NVR must be on the same network.
 
 1. Connect the Fire TV and the NVR hub to the same home network. Use your normal Wi-Fi router for
@@ -217,19 +217,20 @@ Back yard | rtsp://user:pass@nvr-host:554/Streaming/Channels/301
 
 ## Voice control (Alexa)
 
-Fire TV voice control can only open an app by name. The app label is **Camera Feed**, so Fire TV
+Fire TV voice control can only open an app by name. The app label is **Live Grid**, so Fire TV
 can match:
 
-- "Alexa, open Camera Feed"
+- "Alexa, open Live Grid"
 
-No custom voice commands or Alexa skills are built into the app. If Alexa does not find the app on
-your Fire OS version, open it from the Apps row.
+The name Live Grid does not use the word "camera", so Alexa does not send it to Amazon's Blink
+camera feature. No custom voice commands or Alexa skills are built into the app. If Alexa does
+not find the app on your Fire OS version, open it from the Apps row.
 
 ## Test checklist
 
 Run this on the Fire TV after the install. The app is a debug build.
 
-1. **Apps row**: Camera Feed appears in the Fire TV Apps row with its icon and banner. The app
+1. **Apps row**: Live Grid appears in the Fire TV Apps row with its icon and banner. The app
    starts from the Apps row and shows its full-screen screen.
 2. **D-pad controls**: the Settings button is hidden on the grid. OK shows the overlay with the
    Settings button highlighted at the top right. OK again opens Settings. In
@@ -264,7 +265,7 @@ Run this on the Fire TV after the install. The app is a debug build.
     Back to return. One Back on the grid shows the message again and does not close the app.
 11. **Screen stays on**: leave the app open for 10 minutes without input. The Fire TV screensaver
     does not start.
-12. **Alexa**: say "Alexa, open Camera Feed". The app starts, or comes to the front if it is
+12. **Alexa**: say "Alexa, open Live Grid". The app starts, or comes to the front if it is
     already open.
 
 ## Known limits

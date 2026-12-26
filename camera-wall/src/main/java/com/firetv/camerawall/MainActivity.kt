@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     Toast.makeText(
                         this,
-                        "Camera Feed error: " + (e.message ?: e.javaClass.simpleName),
+                        "Live Grid error: " + (e.message ?: e.javaClass.simpleName),
                         Toast.LENGTH_LONG
                     ).show()
                     if (mode == ViewMode.SINGLE) {

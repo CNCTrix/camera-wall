@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Camera Feed</string>
+    <string name="app_name">Live Grid</string>
     <string name="settings">Settings</string>
-    <string name="settings_title">Camera Feed Settings</string>
+    <string name="settings_title">Live Grid Settings</string>
 
     <string name="empty_message">No cameras set yet.\nPress OK on Settings, or hold OK, to add camera feeds.</string>
     <string name="empty_slot">Empty slot\nAdd a camera in Settings</string>
