@@ -135,6 +135,10 @@ Notes:
   ports and puts the first open RTSP port in the links (554 when none is found).
 - If the login fails, the message also lists the open TCP ports on the hub. That shows if a port
   is blocked or if the hub uses a different service. Copy that message when you ask for help.
+- Some EseeCloud Wi-Fi NVR kits have no RTSP and no XMeye control port. They use a different
+  local protocol called kp2p on TCP port 10000. When port 10000 is open, the app also checks the
+  kp2p handshake and the NVR user and password, and says if the login worked. Video over kp2p is
+  not supported in this version of the app.
 - The generated link puts the 8-character Sofia password hash in `password=`. Some firmware
   versions want the plain NVR password in the link instead. If a feed does not play, edit that
   camera line in **Cameras** and put the plain password after `password=`.
@@ -240,6 +244,9 @@ Run this on the Fire TV after the install. The app is a debug build.
 
 - The NVR search uses the XMeye local protocol. Some newer NVR firmware needs an encrypted login
   and cannot be found this way; for those, enter the stream URLs from the NVR by hand.
+- Wi-Fi NVR kits that only speak kp2p on port 10000 (no RTSP, no XMeye control port) can be
+  checked for login, but their video does not play in this version. You can only watch those
+  cameras in the EseeCloud app for now.
 - The EseeCloud cloud account is not used. The NVR checks its own device user and password.
 - Media3 RTSP does not support every NVR codec. Keep the RTSP option for cameras that stream H.264.
 - 6 feeds decode at the same time. On older Fire TV sticks, use the NVR substream (lower

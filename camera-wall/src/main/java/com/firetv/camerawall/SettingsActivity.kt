@@ -215,7 +215,26 @@ class SettingsActivity : AppCompatActivity() {
                                     openPorts.joinToString(", ")
                                 )
                             }
-                            message = base + "\n" + portsLine
+                            val kp2pLine = if (10000 !in openPorts) {
+                                ""
+                            } else {
+                                val kp2p = Kp2pProbe.check(found.first().host, user, password)
+                                when (kp2p.status) {
+                                    Kp2pStatus.OK -> getString(R.string.kp2p_ok)
+                                    Kp2pStatus.LOGIN_REFUSED ->
+                                        getString(R.string.kp2p_refused, kp2p.detail)
+                                    else -> getString(R.string.kp2p_not, kp2p.detail)
+                                }
+                            }
+                            message = buildString {
+                                append(base)
+                                append("\n")
+                                append(portsLine)
+                                if (kp2pLine.isNotEmpty()) {
+                                    append("\n")
+                                    append(kp2pLine)
+                                }
+                            }
                         } else {
                             val rtspPort = NvrLocator.pickRtspPort(openPorts)
                             val count = when {
