@@ -15,6 +15,9 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -54,7 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsButton: TextView
 
     private val handler = Handler(Looper.getMainLooper())
-    private val tiles = ArrayList<FeedTile>()
+    private val tiles = ArrayList<CameraTile>()
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var isOnline = true
@@ -211,6 +214,10 @@ class MainActivity : AppCompatActivity() {
             val feed = feeds.getOrNull(i)
             if (feed == null) {
                 gridLayout.addView(createEmptyTile(), params)
+            } else if (Kp2pUrls.parse(feed.url) != null) {
+                val tile = createKp2pTile(feed)
+                gridLayout.addView(tile.root, params)
+                tiles.add(tile)
             } else {
                 val tile = createTile(feed, streamType)
                 gridLayout.addView(tile.root, params)
@@ -242,6 +249,15 @@ class MainActivity : AppCompatActivity() {
             )
         )
         return holder
+    }
+
+    /** One camera cell that can start, pause and release itself. */
+    private interface CameraTile {
+        fun resume()
+        fun pause()
+        fun release()
+        fun preparePlayer()
+        fun showNoNetwork()
     }
 
     private fun createTile(feed: CameraFeed, streamType: StreamType): FeedTile {
@@ -302,6 +318,61 @@ class MainActivity : AppCompatActivity() {
         )
 
         return FeedTile(root, playerView, statusView, feed, streamType)
+    }
+
+    /** Camera cell for a kp2p link (EseeCloud Wi-Fi NVR hub). Video is decoded with MediaCodec. */
+    private fun createKp2pTile(feed: CameraFeed): Kp2pTile {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.tile_bg))
+        }
+
+        val videoFrame = FrameLayout(this)
+        val surfaceView = SurfaceView(this)
+        videoFrame.addView(
+            surfaceView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        val statusView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(10, 5, 10, 5)
+            visibility = View.GONE
+        }
+        videoFrame.addView(
+            statusView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        )
+        root.addView(videoFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val nameView = TextView(this).apply {
+            text = feed.name
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.text))
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(8, 6, 8, 6)
+            setBackgroundColor(ContextCompat.getColor(context, R.color.name_bg))
+        }
+        root.addView(
+            nameView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+
+        return Kp2pTile(root, surfaceView, statusView, feed)
     }
 
     private fun buildSource(feed: CameraFeed, type: StreamType): MediaSource {
@@ -395,7 +466,7 @@ class MainActivity : AppCompatActivity() {
         private val statusView: TextView,
         private val feed: CameraFeed,
         private val streamType: StreamType
-    ) {
+    ) : CameraTile {
         private var player: ExoPlayer? = null
         private var retrying = false
         private val retryRunnable = Runnable {
@@ -403,7 +474,7 @@ class MainActivity : AppCompatActivity() {
             preparePlayer()
         }
 
-        fun resume() {
+        override fun resume() {
             if (player == null) {
                 start()
             } else if (isOnline) {
@@ -418,11 +489,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        fun pause() {
+        override fun pause() {
             player?.playWhenReady = false
         }
 
-        fun release() {
+        override fun release() {
             handler.removeCallbacks(retryRunnable)
             retrying = false
             playerView.player = null
@@ -461,7 +532,7 @@ class MainActivity : AppCompatActivity() {
             preparePlayer()
         }
 
-        fun preparePlayer() {
+        override fun preparePlayer() {
             val p = player ?: return
             if (!isActive()) return
             if (!isOnline) {
@@ -487,8 +558,152 @@ class MainActivity : AppCompatActivity() {
             handler.postDelayed(retryRunnable, delayMs)
         }
 
-        fun showNoNetwork() {
+        override fun showNoNetwork() {
             showStatus(getString(R.string.no_network))
+        }
+
+        private fun showStatus(text: String) {
+            statusView.text = text
+            statusView.visibility = View.VISIBLE
+        }
+
+        private fun hideStatus() {
+            statusView.visibility = View.GONE
+        }
+    }
+
+    /** One kp2p camera cell: WebSocket session, MediaCodec decoder and status overlay. */
+    private inner class Kp2pTile(
+        val root: LinearLayout,
+        private val surfaceView: SurfaceView,
+        private val statusView: TextView,
+        private val feed: CameraFeed
+    ) : CameraTile {
+
+        private var session: Kp2pSession? = null
+        private var player: Kp2pVideoPlayer? = null
+        private var retrying = false
+        private var active = false
+        private var surfaceReady = false
+        private var generation = 0
+        private val retryRunnable = Runnable {
+            retrying = false
+            preparePlayer()
+        }
+
+        init {
+            surfaceView.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    surfaceReady = true
+                    if (active && isOnline) startStream()
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) {
+                    surfaceReady = false
+                    stopStream()
+                }
+            })
+        }
+
+        override fun resume() {
+            active = true
+            if (!isOnline) {
+                showNoNetwork()
+            } else if (surfaceReady && session == null) {
+                startStream()
+            }
+        }
+
+        override fun pause() {
+            active = false
+            stopStream()
+        }
+
+        override fun release() {
+            active = false
+            handler.removeCallbacks(retryRunnable)
+            retrying = false
+            stopStream()
+        }
+
+        override fun preparePlayer() {
+            if (!isOnline) {
+                showNoNetwork()
+            } else if (active) {
+                startStream()
+            }
+        }
+
+        override fun showNoNetwork() {
+            showStatus(getString(R.string.no_network))
+            stopStream()
+        }
+
+        private fun startStream() {
+            val target = Kp2pUrls.parse(feed.url) ?: run {
+                showStatus(getString(R.string.kp2p_bad_link))
+                return
+            }
+            stopStream()
+            if (!isActive() || !surfaceReady || !isOnline) return
+            handler.removeCallbacks(retryRunnable)
+            retrying = false
+            val surface = surfaceView.holder.surface ?: return
+            if (!surface.isValid) return
+            showStatus(getString(R.string.connecting))
+            val token = ++generation
+            val videoPlayer = Kp2pVideoPlayer(surface) { message ->
+                handler.post { if (token == generation) onStreamError(message) }
+            }
+            videoPlayer.start()
+            var firstFrame = false
+            val stream = Kp2pSession(
+                target.host,
+                target.port,
+                store.nvrUser,
+                store.nvrPassword,
+                target.channel,
+                target.stream,
+                object : Kp2pSession.Listener {
+                    override fun onStreamInfo(codec: String, width: Int, height: Int, fps: Int) {
+                        videoPlayer.setStreamInfo(codec, width, height, fps)
+                    }
+
+                    override fun onFrame(data: ByteArray, keyFrame: Boolean) {
+                        videoPlayer.offer(data, keyFrame)
+                        if (keyFrame && !firstFrame) {
+                            firstFrame = true
+                            handler.post { if (token == generation) hideStatus() }
+                        }
+                    }
+
+                    override fun onError(message: String) {
+                        handler.post { if (token == generation) onStreamError(message) }
+                    }
+                }
+            )
+            player = videoPlayer
+            session = stream
+            stream.start()
+        }
+
+        private fun onStreamError(message: String) {
+            stopStream()
+            showStatus(getString(R.string.reconnecting_in, 5))
+            if (active && isOnline && !retrying) {
+                retrying = true
+                handler.postDelayed(retryRunnable, 5000)
+            }
+        }
+
+        private fun stopStream() {
+            generation++
+            session?.stop()
+            session = null
+            player?.stop()
+            player = null
         }
 
         private fun showStatus(text: String) {

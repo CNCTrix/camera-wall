@@ -35,6 +35,8 @@
     <string name="nvr_ports_none">No open ports found on %1$s. Check that the Fire TV is on the same Wi-Fi as the hub.</string>
     <string name="nvr_ports_open">Open TCP ports on %1$s: %2$s</string>
     <string name="kp2p_ok">The hub uses the kp2p local protocol on port 10000 and the login worked.</string>
+    <string name="kp2p_found">Found kp2p hub at %1$s. Added %2$d cameras (sub stream). Press Save to use them.</string>
+    <string name="kp2p_bad_link">Bad kp2p camera link.</string>
     <string name="kp2p_refused">The hub uses the kp2p local protocol, but it refused the NVR user or password (code %1$s).</string>
     <string name="kp2p_not">Port 10000 answered, but not as a kp2p NVR (%1$s).</string>
     <string name="nvr_unknown_error">unknown error</string>

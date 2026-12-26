@@ -35,6 +35,11 @@ class SettingsActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    companion object {
+        /** kp2p stream number: 0 = main (HD), 1 = sub (SD, lower bandwidth). */
+        private const val KP2P_SUB_STREAM = 1
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = SettingsStore(this)
@@ -215,24 +220,46 @@ class SettingsActivity : AppCompatActivity() {
                                     openPorts.joinToString(", ")
                                 )
                             }
-                            val kp2pLine = if (10000 !in openPorts) {
-                                ""
-                            } else {
+                            var kp2pLine = ""
+                            var kp2pOk = false
+                            if (10000 in openPorts) {
                                 val kp2p = Kp2pProbe.check(found.first().host, user, password)
                                 when (kp2p.status) {
-                                    Kp2pStatus.OK -> getString(R.string.kp2p_ok)
+                                    Kp2pStatus.OK -> {
+                                        kp2pOk = true
+                                        kp2pLine = getString(R.string.kp2p_ok)
+                                    }
                                     Kp2pStatus.LOGIN_REFUSED ->
-                                        getString(R.string.kp2p_refused, kp2p.detail)
-                                    else -> getString(R.string.kp2p_not, kp2p.detail)
+                                        kp2pLine = getString(R.string.kp2p_refused, kp2p.detail)
+                                    else -> kp2pLine = getString(R.string.kp2p_not, kp2p.detail)
                                 }
                             }
-                            message = buildString {
-                                append(base)
-                                append("\n")
-                                append(portsLine)
-                                if (kp2pLine.isNotEmpty()) {
+                            if (kp2pOk) {
+                                // Add kp2p camera links: channels start at 0, sub stream (1) for the grid.
+                                val hub = found.first().host
+                                val count = channelLimit
+                                feeds = (1..count).map { number ->
+                                    CameraFeed(
+                                        "Camera $number",
+                                        Kp2pUrls.build(hub, number - 1, KP2P_SUB_STREAM)
+                                    )
+                                }
+                                ok = true
+                                val baseOk = getString(R.string.kp2p_found, hub, count)
+                                message = if (hadFeeds) {
+                                    baseOk + "\n" + getString(R.string.nvr_replaced)
+                                } else {
+                                    baseOk
+                                }
+                            } else {
+                                message = buildString {
+                                    append(base)
                                     append("\n")
-                                    append(kp2pLine)
+                                    append(portsLine)
+                                    if (kp2pLine.isNotEmpty()) {
+                                        append("\n")
+                                        append(kp2pLine)
+                                    }
                                 }
                             }
                         } else {
@@ -303,7 +330,11 @@ class SettingsActivity : AppCompatActivity() {
         executor.execute {
             var allOk = true
             val lines = feeds.map { feed ->
-                val (result, ok) = if (isRtsp(feed.url)) testRtsp(feed.url) else testHttp(feed.url)
+                val (result, ok) = when {
+                    feed.url.startsWith("kp2p://", ignoreCase = true) -> testKp2p(feed.url)
+                    isRtsp(feed.url) -> testRtsp(feed.url)
+                    else -> testHttp(feed.url)
+                }
                 if (!ok) allOk = false
                 getString(R.string.test_result_line, feed.name, result)
             }
@@ -339,6 +370,18 @@ class SettingsActivity : AppCompatActivity() {
             "Error: ${e.javaClass.simpleName}: ${e.message ?: "failed"}" to false
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun testKp2p(url: String): Pair<String, Boolean> {
+        val target = Kp2pUrls.parse(url) ?: return "Error: bad kp2p link" to false
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(target.host, target.port), 4000)
+            }
+            "OK (kp2p port ${target.port} reachable)" to true
+        } catch (e: Exception) {
+            "Error: ${e.javaClass.simpleName}: ${e.message ?: "failed"}" to false
         }
     }
 

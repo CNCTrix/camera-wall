@@ -116,6 +116,7 @@ class SettingsStore(context: Context) {
          * Reads the camera list. Two formats are accepted:
          *  - simple list: one camera per line, "Name | URL" (or just "URL")
          *  - JSON array: [{"name": "Front", "url": "http://..."}]
+         * URL schemes: http, https, rtsp, rtsps and kp2p (EseeCloud Wi-Fi NVR hub).
          */
         fun parseFeeds(text: String): List<CameraFeed> {
             val trimmed = text.trim()
@@ -163,7 +164,8 @@ class SettingsStore(context: Context) {
             return lower.startsWith("http://") ||
                 lower.startsWith("https://") ||
                 lower.startsWith("rtsp://") ||
-                lower.startsWith("rtsps://")
+                lower.startsWith("rtsps://") ||
+                lower.startsWith("kp2p://")
         }
     }
 }
