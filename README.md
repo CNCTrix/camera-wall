@@ -114,14 +114,17 @@ links for you. The Fire TV and the NVR must be on the same network.
    network.
 4. Enter the **NVR user** (usually `admin`) and the **NVR password**. This is the device login of
    the NVR, not the EseeCloud cloud account. If you never changed it, the NVR user is `admin`.
-5. Press **Find NVR and cameras**. The app logs in to the NVR and reads the camera names.
-6. The camera list fills with one RTSP line per camera, for example:
+5. Set **Cameras to add** to the number of channels you want, starting at channel 1. The default
+   is 4. For a 16-channel hub with 4 cameras, keep it at 4.
+6. Press **Find NVR and cameras**. The app logs in to the NVR and reads the camera names. You do
+   not need to type links in the **Cameras** box; the app fills it.
+7. The camera list fills with one RTSP line per camera, for example:
 
    ```
    Front gate | rtsp://192.168.1.60:554/user=admin&password=Ab3dEf7h&channel=1&stream=0.sdp?real_stream
    ```
 
-7. Press **Save**. The grid starts playing. The new list replaces the old camera list.
+8. Press **Save**. The grid starts playing. The new list replaces the old camera list.
 
 Notes:
 
@@ -197,13 +200,14 @@ Run this on the Fire TV after the install. The app is a debug build.
    starts from the Apps row and shows its full-screen screen.
 2. **D-pad focus**: focus is on the Settings button (orange highlight). OK opens Settings. In
    Settings, the D-pad moves between grid size buttons, stream type buttons, the NVR address box,
-   the NVR user box, the NVR password box, **Find NVR and cameras**, the camera text box, Save and
-   Test connection. Every focused item is easy to see.
+   the NVR user box, the NVR password box, the Cameras to add box, **Find NVR and cameras**, the
+   camera text box, Save and Test connection. Every focused item is easy to see.
 3. **NVR search**: with the Fire TV and the NVR on the same network, enter the NVR user and
    password and press **Find NVR and cameras**. Try it once with the NVR address empty (network
    search) and once with the NVR address filled (for example `192.168.1.145`). The camera list
-   fills with one RTSP line per camera and the message says how many cameras were added. Press
-   Save and check that the feeds play. A wrong NVR password shows "Wrong NVR user or password
+   fills with one RTSP line per camera and the message says how many cameras were added. With
+   Cameras to add = 4 on a 16-channel hub, only channels 1 to 4 are added. Press Save and check
+   that the feeds play. A wrong NVR password shows "Wrong NVR user or password
    (code 203)" and no crash. With no NVR on the network, the app shows the not-found message and
    does not crash.
 4. **Settings storage**: save a camera list, close the app (Back twice), open it again. The list is

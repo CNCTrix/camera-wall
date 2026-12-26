@@ -54,6 +54,13 @@ class SettingsStore(context: Context) {
             prefs.edit().putString(KEY_NVR_HOST, value).apply()
         }
 
+    var nvrChannels: Int
+        get() = (prefs.getInt(KEY_NVR_CHANNELS, DEFAULT_NVR_CHANNELS))
+            .coerceIn(1, MAX_NVR_CHANNELS)
+        set(value) {
+            prefs.edit().putInt(KEY_NVR_CHANNELS, value.coerceIn(1, MAX_NVR_CHANNELS)).apply()
+        }
+
     var nvrUser: String
         get() = prefs.getString(KEY_NVR_USER, DEFAULT_NVR_USER) ?: DEFAULT_NVR_USER
         set(value) {
@@ -73,6 +80,7 @@ class SettingsStore(context: Context) {
         streamType: StreamType,
         feedsText: String,
         nvrHost: String,
+        nvrChannels: Int,
         nvrUser: String,
         nvrPassword: String
     ) {
@@ -82,6 +90,7 @@ class SettingsStore(context: Context) {
             .putString(KEY_STREAM_TYPE, streamType.key)
             .putString(KEY_FEEDS_TEXT, feedsText)
             .putString(KEY_NVR_HOST, nvrHost)
+            .putInt(KEY_NVR_CHANNELS, nvrChannels.coerceIn(1, MAX_NVR_CHANNELS))
             .putString(KEY_NVR_USER, nvrUser)
             .putString(KEY_NVR_PASSWORD, nvrPassword)
             .apply()
@@ -93,9 +102,12 @@ class SettingsStore(context: Context) {
         private const val KEY_STREAM_TYPE = "stream_type"
         private const val KEY_FEEDS_TEXT = "feeds_text"
         private const val KEY_NVR_HOST = "nvr_host"
+        private const val KEY_NVR_CHANNELS = "nvr_channels"
         private const val KEY_NVR_USER = "nvr_user"
         private const val KEY_NVR_PASSWORD = "nvr_password"
         const val DEFAULT_NVR_USER = "admin"
+        const val DEFAULT_NVR_CHANNELS = 4
+        const val MAX_NVR_CHANNELS = 16
 
         const val DEFAULT_GRID_SIZE = 4
         val GRID_SIZES = intArrayOf(1, 2, 4, 6)

@@ -140,6 +140,17 @@
             android:inputType="textPassword"
             android:maxLines="1" />
 
+        <EditText
+            android:id="@+id/nvrChannelsEdit"
+            style="@style/TvEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/nvr_channels_hint"
+            android:importantForAutofill="no"
+            android:inputType="number"
+            android:maxLines="1" />
+
         <TextView
             android:id="@+id/btnFindNvr"
             style="@style/TvButton"

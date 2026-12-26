@@ -28,6 +28,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var nvrHostEdit: EditText
     private lateinit var nvrUserEdit: EditText
     private lateinit var nvrPasswordEdit: EditText
+    private lateinit var nvrChannelsEdit: EditText
     private lateinit var statusText: TextView
     private var scanning = false
 
@@ -45,6 +46,7 @@ class SettingsActivity : AppCompatActivity() {
         nvrHostEdit = findViewById(R.id.nvrHostEdit)
         nvrUserEdit = findViewById(R.id.nvrUserEdit)
         nvrPasswordEdit = findViewById(R.id.nvrPasswordEdit)
+        nvrChannelsEdit = findViewById(R.id.nvrChannelsEdit)
         statusText = findViewById(R.id.statusText)
 
         val gridIds = mapOf(
@@ -64,6 +66,7 @@ class SettingsActivity : AppCompatActivity() {
         nvrHostEdit.setText(store.nvrHost)
         nvrUserEdit.setText(store.nvrUser)
         nvrPasswordEdit.setText(store.nvrPassword)
+        nvrChannelsEdit.setText(store.nvrChannels.toString())
 
         findViewById<View>(R.id.btnSave).setOnClickListener { save() }
         findViewById<View>(R.id.btnTest).setOnClickListener { testConnection() }
@@ -102,11 +105,23 @@ class SettingsActivity : AppCompatActivity() {
             return
         }
 
+        val channelText = nvrChannelsEdit.text.toString().trim()
+        val channels = if (channelText.isEmpty()) {
+            SettingsStore.DEFAULT_NVR_CHANNELS
+        } else {
+            channelText.toIntOrNull() ?: -1
+        }
+        if (channels !in 1..SettingsStore.MAX_NVR_CHANNELS) {
+            showStatus(getString(R.string.nvr_bad_channels), isError = true)
+            return
+        }
+
         store.save(
             selectedGridSize(),
             selectedStreamType(),
             text,
             cleanHost(nvrHostEdit.text.toString()) ?: nvrHostEdit.text.toString().trim(),
+            channels,
             nvrUserEdit.text.toString().trim().ifEmpty { SettingsStore.DEFAULT_NVR_USER },
             nvrPasswordEdit.text.toString()
         )
@@ -122,6 +137,12 @@ class SettingsActivity : AppCompatActivity() {
         val password = nvrPasswordEdit.text.toString()
         val hostText = nvrHostEdit.text.toString().trim()
         val host = if (hostText.isEmpty()) null else cleanHost(hostText)
+        val channelText = nvrChannelsEdit.text.toString().trim()
+        val channelLimit = when {
+            channelText.isEmpty() -> SettingsStore.DEFAULT_NVR_CHANNELS
+            else -> channelText.toIntOrNull() ?: -1
+        }
+        val badChannels = channelLimit !in 1..SettingsStore.MAX_NVR_CHANNELS
         val hadFeeds = feedsEdit.text.toString().trim().isNotEmpty()
         showStatus(getString(R.string.nvr_searching), isError = false)
 
@@ -130,7 +151,9 @@ class SettingsActivity : AppCompatActivity() {
             var feeds: List<CameraFeed>? = null
             var message = ""
             try {
-                if (hostText.isNotEmpty() && host == null) {
+                if (badChannels) {
+                    message = getString(R.string.nvr_bad_channels)
+                } else if (hostText.isNotEmpty() && host == null) {
                     message = getString(R.string.nvr_bad_host, hostText)
                 } else {
                     // Use the entered address when present; otherwise search the local network.
@@ -171,7 +194,7 @@ class SettingsActivity : AppCompatActivity() {
                                 titles.isNotEmpty() -> titles.size
                                 device.channels > 0 -> device.channels
                                 else -> 1
-                            }.coerceIn(1, DvripClient.MAX_CHANNELS)
+                            }.coerceIn(1, channelLimit)
                             feeds = (1..count).map { channel ->
                                 val rawName = titles.getOrNull(channel - 1)?.trim().orEmpty()
                                 val name = rawName.ifEmpty { "Camera $channel" }
