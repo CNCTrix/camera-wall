@@ -80,8 +80,11 @@ class MainActivity : AppCompatActivity() {
     private var gridColumns = 2
     private var gridRows = 2
     private lateinit var hintView: TextView
+    private lateinit var fullscreenContainer: FrameLayout
+    private var singleTile: CameraTile? = null
     private val cellViews = ArrayList<View>()
     private val cells = ArrayList<CameraTile?>()
+    private val cellFeeds = ArrayList<CameraFeed?>()
 
     private val autoHideRunnable = Runnable { hideOverlay() }
     private val hintHideRunnable = Runnable { hintView.visibility = View.GONE }
@@ -103,6 +106,7 @@ class MainActivity : AppCompatActivity() {
         offlineBanner = findViewById(R.id.offlineBanner)
         settingsButton = findViewById(R.id.settingsButton)
         hintView = findViewById(R.id.hintView)
+        fullscreenContainer = findViewById(R.id.fullscreenContainer)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersive()
@@ -129,6 +133,7 @@ class MainActivity : AppCompatActivity() {
         // Always come back to the clean grid: Settings button and highlights stay hidden.
         hideOverlay()
         tiles.forEach { it.resume() }
+        singleTile?.resume()
     }
 
     override fun onPause() {
@@ -140,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         hideOverlay()
         hideHint()
         tiles.forEach { it.pause() }
+        singleTile?.pause()
     }
 
     override fun onDestroy() {
@@ -179,7 +185,20 @@ class MainActivity : AppCompatActivity() {
         // The remote ring and center button control the grid, single camera and overlay.
         if (isDpadKey(event.keyCode)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                handleDpadKey(event.keyCode)
+                try {
+                    handleDpadKey(event.keyCode)
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        this,
+                        "Camera Feed error: " + (e.message ?: e.javaClass.simpleName),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (mode == ViewMode.SINGLE) {
+                        exitSingle()
+                    } else {
+                        hideOverlay()
+                    }
+                }
             }
             return true
         }
@@ -352,64 +371,62 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun fullGridParams(): GridLayout.LayoutParams {
-        val margin = resources.getDimensionPixelSize(R.dimen.tile_margin)
-        return GridLayout.LayoutParams(
-            GridLayout.spec(0, 1f),
-            GridLayout.spec(0, 1f)
-        ).apply {
-            width = 0
-            height = 0
-            setMargins(margin, margin, margin, margin)
-        }
-    }
-
-    /** Shows one camera on the whole screen. Other cells are hidden, which also frees hub streams. */
+    /**
+     * Shows one camera on the whole screen in a separate container. The grid is hidden, so its
+     * tiles stop and free the hub stream slots. A fresh tile is made; the grid is not changed.
+     */
     private fun enterSingle(index: Int) {
-        val tile = cells.getOrNull(index) ?: return
+        val feed = cellFeeds.getOrNull(index) ?: return
+        if (cells.getOrNull(index) == null) return
         hideOverlay()
         hideHint()
+        val tile = if (Kp2pUrls.parse(feed.url) != null) {
+            createKp2pTile(feed)
+        } else {
+            createTile(feed, store.streamType)
+        }
         mode = ViewMode.SINGLE
         singleIndex = index
         zoomScale = 1f
         panX = 0f
         panY = 0f
-        gridLayout.columnCount = 1
-        gridLayout.rowCount = 1
-        for (i in cellViews.indices) {
-            val v = cellViews[i]
-            if (i == index) {
-                v.layoutParams = fullGridParams()
-                v.visibility = View.VISIBLE
-                v.foreground = null
-            } else {
-                v.visibility = View.GONE
-            }
-        }
-        // Sound is on only for the camera on screen. kp2p streams have no sound.
-        tiles.forEach { it.setSoundEnabled(it === tile) }
+        gridLayout.visibility = View.GONE
+        tiles.forEach { it.pause() }
+        fullscreenContainer.removeAllViews()
+        fullscreenContainer.addView(
+            tile.root,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        fullscreenContainer.visibility = View.VISIBLE
+        singleTile = tile
+        tile.resume()
+        tile.setSoundEnabled(true)
         applyZoom()
         showHint(getString(R.string.single_hint), 6000)
     }
 
     /** Returns from one camera to the grid with all cameras. */
     private fun exitSingle() {
-        tiles.forEach {
+        singleTile?.let {
             it.setSoundEnabled(false)
             it.setZoom(1f, 0f, 0f)
+            it.release()
         }
+        singleTile = null
+        fullscreenContainer.removeAllViews()
+        fullscreenContainer.visibility = View.GONE
         mode = ViewMode.GRID
         singleIndex = -1
         zoomScale = 1f
         panX = 0f
         panY = 0f
-        gridLayout.columnCount = gridColumns
-        gridLayout.rowCount = gridRows
-        for (i in cellViews.indices) {
-            val v = cellViews[i]
-            v.layoutParams = cellGridParams(i)
-            v.visibility = View.VISIBLE
-            v.foreground = null
+        if (tiles.isNotEmpty()) gridLayout.visibility = View.VISIBLE
+        tiles.forEach {
+            it.setSoundEnabled(false)
+            it.resume()
         }
         hideHint()
         hideOverlay()
@@ -447,7 +464,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyZoom() {
-        cells.getOrNull(singleIndex)?.setZoom(zoomScale, panX, panY)
+        singleTile?.setZoom(zoomScale, panX, panY)
     }
 
     /** Digital zoom: scales the video view and moves it inside its clipping frame. */
@@ -500,6 +517,7 @@ class MainActivity : AppCompatActivity() {
         gridRows = rows
         cellViews.clear()
         cells.clear()
+        cellFeeds.clear()
         mode = ViewMode.GRID
         singleIndex = -1
         zoomScale = 1f
@@ -533,6 +551,7 @@ class MainActivity : AppCompatActivity() {
             gridLayout.addView(view, params)
             cellViews.add(view)
             cells.add(tile)
+            cellFeeds.add(feed)
         }
 
         val hasFeeds = feeds.isNotEmpty()
@@ -717,6 +736,15 @@ class MainActivity : AppCompatActivity() {
     private fun isActive(): Boolean = !isFinishing && !isDestroyed
 
     private fun releaseTiles() {
+        singleTile?.let {
+            it.setSoundEnabled(false)
+            it.release()
+        }
+        singleTile = null
+        if (::fullscreenContainer.isInitialized) {
+            fullscreenContainer.removeAllViews()
+            fullscreenContainer.visibility = View.GONE
+        }
         tiles.forEach { it.release() }
         tiles.clear()
     }
@@ -760,10 +788,12 @@ class MainActivity : AppCompatActivity() {
             isOnline = false
             updateOfflineBanner()
             if (tiles.isNotEmpty()) tiles.forEach { it.showNoNetwork() }
+            singleTile?.showNoNetwork()
         } else if (!isOnline) {
             isOnline = true
             updateOfflineBanner()
             tiles.forEach { it.preparePlayer() }
+            singleTile?.preparePlayer()
         }
     }
 
