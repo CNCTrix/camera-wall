@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Camera Wall</string>
+    <string name="settings">Settings</string>
+    <string name="settings_title">Camera Wall Settings</string>
+
+    <string name="empty_message">No cameras set yet.\nPress OK on Settings, or hold OK, to add camera feeds.</string>
+    <string name="empty_slot">Empty slot\nAdd a camera in Settings</string>
+    <string name="no_network">No network – retrying</string>
+    <string name="no_network_banner">No network. Retrying every 5 s…</string>
+    <string name="connecting">Connecting…</string>
+    <string name="reconnecting_in">Reconnecting in %1$d s</string>
+    <string name="back_again_to_exit">Press Back again to exit</string>
+
+    <string name="label_grid_size">Grid size (number of cameras)</string>
+    <string name="label_stream_type">Stream type</string>
+    <string name="stream_hls">HLS</string>
+    <string name="stream_rtsp">RTSP</string>
+    <string name="hint_stream_type">HLS uses http:// or https:// links (.m3u8). RTSP uses rtsp:// links. A link that starts with rtsp:// always uses RTSP.</string>
+    <string name="label_cameras">Cameras</string>
+    <string name="hint_cameras">One camera per line: Name | URL\nLines that start with # are ignored. JSON like [{"name":"Front","url":"..."}] also works.</string>
+    <string name="hint_feeds_edit">Front gate | http://nvr-host:port/live/ch0.m3u8</string>
+    <string name="save">Save</string>
+    <string name="test_connection">Test connection</string>
+    <string name="settings_help">In the camera grid: press OK on Settings, or hold OK, to open this screen. Press Back to return.</string>
+    <string name="saved">Settings saved</string>
+    <string name="testing">Testing…</string>
+    <string name="no_cameras_to_test">No cameras to test. Add at least one line first.</string>
+    <string name="bad_url">Not saved. Bad URL: %1$s</string>
+    <string name="bad_feeds">Not saved. Each line needs a URL. Use: Name | URL</string>
+    <string name="test_result_line">%1$s: %2$s</string>
+</resources>
