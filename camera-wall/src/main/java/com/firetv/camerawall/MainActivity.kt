@@ -905,6 +905,8 @@ class MainActivity : AppCompatActivity() {
 
         private var session: Kp2pSession? = null
         private var player: Kp2pVideoPlayer? = null
+        private var audioPlayer: Kp2pAudioPlayer? = null
+        private var soundOn = false
         private var retrying = false
         private var active = false
         private var surfaceReady = false
@@ -964,8 +966,10 @@ class MainActivity : AppCompatActivity() {
             stopStream()
         }
 
-        // kp2p video from this hub has no sound track; the method keeps the tile interface uniform.
-        override fun setSoundEnabled(on: Boolean) = Unit
+        override fun setSoundEnabled(on: Boolean) {
+            soundOn = on
+            audioPlayer?.enabled = on
+        }
 
         override fun setZoom(scale: Float, panX: Float, panY: Float) {
             setViewZoom(surfaceView, scale, panX, panY)
@@ -988,6 +992,9 @@ class MainActivity : AppCompatActivity() {
                 handler.post { if (token == generation) onStreamError(message) }
             }
             videoPlayer.start()
+            val audio = Kp2pAudioPlayer()
+            audio.enabled = soundOn
+            audio.start()
             var firstFrame = false
             val stream = Kp2pSession(
                 target.host,
@@ -1009,12 +1016,23 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
 
+                    override fun onAudio(
+                        codec: String,
+                        sampleRate: Int,
+                        sampleWidth: Int,
+                        channels: Int,
+                        data: ByteArray
+                    ) {
+                        audio.offer(codec, sampleRate, sampleWidth, channels, data)
+                    }
+
                     override fun onError(message: String) {
                         handler.post { if (token == generation) onStreamError(message) }
                     }
                 }
             )
             player = videoPlayer
+            audioPlayer = audio
             session = stream
             stream.start()
         }
@@ -1034,6 +1052,8 @@ class MainActivity : AppCompatActivity() {
             session = null
             player?.stop()
             player = null
+            audioPlayer?.stop()
+            audioPlayer = null
         }
 
         private fun showStatus(text: String) {

@@ -242,6 +242,9 @@ class Kp2pSession(
         fun onStreamInfo(codec: String, width: Int, height: Int, fps: Int)
         fun onFrame(data: ByteArray, keyFrame: Boolean)
         fun onError(message: String)
+
+        /** Camera sound: one audio frame (AAC/ADTS, G.711 A-law or G.711 u-law). */
+        fun onAudio(codec: String, sampleRate: Int, sampleWidth: Int, channels: Int, data: ByteArray) = Unit
     }
 
     @Volatile
@@ -368,6 +371,10 @@ class Kp2pSession(
             var fragSize = 0
             var fragGot = 0
             var fragType = 0
+            var fragCodec = ""
+            var fragRate = 8000
+            var fragWidth = 8
+            var fragChannels = 1
             var fragChunks = ArrayList<ByteArray>()
             val noVideoDeadline = System.currentTimeMillis() + Kp2pConstants.NO_VIDEO_TIMEOUT_MS
 
@@ -416,6 +423,8 @@ class Kp2pSession(
                                     started = true
                                     listener.onFrame(all, type == 1)
                                 }
+                            } else if (type == 0 && started) {
+                                listener.onAudio(fragCodec, fragRate, fragWidth, fragChannels, all)
                             }
                         }
                         continue
@@ -458,12 +467,20 @@ class Kp2pSession(
                 if (ftype != 0 && codec != "H264" && codec != "H265") {
                     throw Kp2pException("unsupported codec $codec")
                 }
+                // For audio frames these fields hold sample rate, sample width and channel count.
+                val infoRate = Kp2pConstants.le32(r, 8).toInt()
+                val infoWidth = Kp2pConstants.le32(r, 12).toInt()
+                val infoChans = Kp2pConstants.le32(r, 16).toInt()
                 val data = r.copyOfRange(32, r.size)
                 val frameSize = size.toInt()
                 if (data.size < frameSize) {
                     fragSize = frameSize
                     fragGot = data.size
                     fragType = ftype
+                    fragCodec = codec
+                    fragRate = infoRate
+                    fragWidth = infoWidth
+                    fragChannels = infoChans
                     fragChunks = ArrayList()
                     fragChunks.add(data)
                     continue
@@ -474,6 +491,8 @@ class Kp2pSession(
                         started = true
                         listener.onFrame(frameData, ftype == 1)
                     }
+                } else if (ftype == 0 && started) {
+                    listener.onAudio(codec, infoRate, infoWidth, infoChans, frameData)
                 }
             }
         } catch (e: Exception) {

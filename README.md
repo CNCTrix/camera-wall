@@ -146,9 +146,9 @@ Notes:
   ```
 
   `ch0` is channel 1 on the hub (channels start at 0). `stream=1` is the sub stream; change it to
-  `stream=0` for the main stream. Video is H.264 or H.265 and has no sound. The NVR user and
-  password are also stored in the private settings file; the kp2p links do not contain the
-  password.
+  `stream=0` for the main stream. Video is H.264 or H.265. Sound from the camera plays in single
+  camera view (AAC or G.711 A-law/u-law, usually 8 kHz mono). The NVR user and password are also
+  stored in the private settings file; the kp2p links do not contain the password.
 - The generated link puts the 8-character Sofia password hash in `password=`. Some firmware
   versions want the plain NVR password in the link instead. If a feed does not play, edit that
   camera line in **Cameras** and put the plain password after `password=`.
@@ -190,8 +190,12 @@ Back yard | rtsp://user:pass@nvr-host:554/Streaming/Channels/301
 - **Single camera view**: OK cycles digital zoom 1x, 2x, 3x, 1x. Arrows move the view while
   zoomed. Back returns to the grid with all cameras. The other cells are hidden and their streams
   stop; they restart when you go back. Zoom on kp2p streams is untested on all Fire TV models.
-- **Sound**: single camera view turns sound on for HLS and RTSP feeds; the grid stays muted. Video
-  from the kp2p hub has no sound track in this app, so kp2p cameras stay silent.
+- **Sound**: single camera view turns sound on for HLS and RTSP feeds and for kp2p camera audio
+  (AAC/ADTS or G.711 A-law/u-law). The grid stays muted. Sound on kp2p cameras is untested on
+  some hub models; if the codec is different, the camera stays silent and other flows continue.
+- **Two-way talk (camera speaker and microphone)**: not supported. Fire TV does not give normal
+  apps access to a microphone (the remote microphone is for Alexa only), so the app cannot send
+  your voice to the camera. Use the EseeCloud app on a phone for talkback.
 - The camera name is shown under each feed. Empty cells show "Empty slot".
 - If a feed drops or ends, that feed reconnects automatically (2 s after the stream ends, 5 s after
   an error).
@@ -270,8 +274,10 @@ Run this on the Fire TV after the install. The app is a debug build.
 - Wi-Fi NVR kits that use kp2p on port 10000 work with kp2p camera links. The hub limits the
   number of streams: if a feed shows "Reconnecting in 5 s" all the time, use the sub stream
   (`stream=1`) and close the EseeCloud app and the hub screen preview.
-- kp2p video is H.264 or H.265 and has no sound. Fire TV sticks that cannot decode H.265 show
-  "Reconnecting in 5 s" for those channels.
+- kp2p video is H.264 or H.265. Camera sound plays in single camera view when the hub sends AAC
+  or G.711 audio. Two-way talk to the camera speaker is not supported (Fire TV gives apps no
+  microphone). Fire TV sticks that cannot decode H.265 show "Reconnecting in 5 s" for those
+  channels.
 - The EseeCloud cloud account is not used. The NVR checks its own device user and password.
 - Media3 RTSP does not support every NVR codec. Keep the RTSP option for cameras that stream H.264.
 - 6 feeds decode at the same time. On older Fire TV sticks, use the NVR substream (lower
