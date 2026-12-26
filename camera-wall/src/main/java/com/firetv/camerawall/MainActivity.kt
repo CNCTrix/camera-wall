@@ -3,6 +3,7 @@ package com.firetv.camerawall
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -42,6 +43,7 @@ import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
@@ -66,6 +68,24 @@ class MainActivity : AppCompatActivity() {
     private var lastBackPressMs = 0L
     private var backKeyDown = false
 
+    private enum class ViewMode { GRID, SINGLE }
+
+    private var mode = ViewMode.GRID
+    private var overlayVisible = false
+    private var selectedIndex = -1
+    private var singleIndex = -1
+    private var zoomScale = 1f
+    private var panX = 0f
+    private var panY = 0f
+    private var gridColumns = 2
+    private var gridRows = 2
+    private lateinit var hintView: TextView
+    private val cellViews = ArrayList<View>()
+    private val cells = ArrayList<CameraTile?>()
+
+    private val autoHideRunnable = Runnable { hideOverlay() }
+    private val hintHideRunnable = Runnable { hintView.visibility = View.GONE }
+
     private val networkTicker = object : Runnable {
         override fun run() {
             handler.postDelayed(this, 5000)
@@ -82,6 +102,7 @@ class MainActivity : AppCompatActivity() {
         emptyView = findViewById(R.id.emptyView)
         offlineBanner = findViewById(R.id.offlineBanner)
         settingsButton = findViewById(R.id.settingsButton)
+        hintView = findViewById(R.id.hintView)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersive()
@@ -105,8 +126,9 @@ class MainActivity : AppCompatActivity() {
         isOnline = checkOnline()
         updateOfflineBanner()
         if (currentSignature() != builtSignature) buildGrid()
+        // Always come back to the clean grid: Settings button and highlights stay hidden.
+        hideOverlay()
         tiles.forEach { it.resume() }
-        settingsButton.requestFocus()
     }
 
     override fun onPause() {
@@ -115,6 +137,8 @@ class MainActivity : AppCompatActivity() {
         // Forget any held Back key and the double-press window when we leave.
         backKeyDown = false
         lastBackPressMs = 0L
+        hideOverlay()
+        hideHint()
         tiles.forEach { it.pause() }
     }
 
@@ -152,10 +176,64 @@ class MainActivity : AppCompatActivity() {
             }
             return true
         }
+        // The remote ring and center button control the grid, single camera and overlay.
+        if (isDpadKey(event.keyCode)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                handleDpadKey(event.keyCode)
+            }
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
+    private fun isOkKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
+            keyCode == KeyEvent.KEYCODE_ENTER ||
+            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+
+    private fun isDpadKey(keyCode: Int): Boolean =
+        isOkKey(keyCode) ||
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+
+    private fun handleDpadKey(keyCode: Int) {
+        if (mode == ViewMode.SINGLE) {
+            if (isOkKey(keyCode)) {
+                cycleZoom()
+            } else {
+                panSingle(keyCode)
+            }
+            return
+        }
+        // Grid mode: OK shows the overlay first, then selects a camera or Settings.
+        if (!overlayVisible) {
+            if (isOkKey(keyCode)) showOverlay()
+            return
+        }
+        if (isOkKey(keyCode)) {
+            if (selectedIndex == -1) {
+                hideOverlay()
+                openSettings()
+            } else {
+                enterSingle(selectedIndex)
+            }
+        } else {
+            moveSelection(keyCode)
+            scheduleAutoHide()
+        }
+    }
+
     private fun handleBackPress() {
+        if (mode == ViewMode.SINGLE) {
+            exitSingle()
+            return
+        }
+        if (overlayVisible) {
+            hideOverlay()
+            return
+        }
         val now = SystemClock.uptimeMillis()
         if (lastBackPressMs != 0L && now - lastBackPressMs < 2000) {
             finish()
@@ -163,6 +241,223 @@ class MainActivity : AppCompatActivity() {
             lastBackPressMs = now
             Toast.makeText(this, R.string.back_again_to_exit, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** Shows the Settings button and the camera highlight on the grid. Hides itself after 5 s. */
+    private fun showOverlay() {
+        overlayVisible = true
+        selectedIndex = -1
+        settingsButton.visibility = View.VISIBLE
+        settingsButton.requestFocus()
+        updateHighlight()
+        showHint(getString(R.string.grid_hint), 5000)
+        scheduleAutoHide()
+    }
+
+    private fun hideOverlay() {
+        overlayVisible = false
+        selectedIndex = -1
+        settingsButton.visibility = View.GONE
+        handler.removeCallbacks(autoHideRunnable)
+        hideHint()
+        updateHighlight()
+    }
+
+    private fun scheduleAutoHide() {
+        handler.removeCallbacks(autoHideRunnable)
+        handler.postDelayed(autoHideRunnable, 5000)
+    }
+
+    private fun showHint(text: String, durationMs: Long) {
+        if (!::hintView.isInitialized) return
+        hintView.text = text
+        hintView.visibility = View.VISIBLE
+        handler.removeCallbacks(hintHideRunnable)
+        handler.postDelayed(hintHideRunnable, durationMs)
+    }
+
+    private fun hideHint() {
+        handler.removeCallbacks(hintHideRunnable)
+        if (::hintView.isInitialized) hintView.visibility = View.GONE
+    }
+
+    private fun highlightDrawable(): GradientDrawable {
+        val stroke = (4 * resources.displayMetrics.density).toInt()
+        return GradientDrawable().apply {
+            setColor(0x00000000)
+            setStroke(stroke, ContextCompat.getColor(this@MainActivity, R.color.accent))
+            cornerRadius = 6f * resources.displayMetrics.density
+        }
+    }
+
+    private fun updateHighlight() {
+        for (i in cellViews.indices) {
+            val on = mode == ViewMode.GRID && overlayVisible && i == selectedIndex
+            cellViews[i].foreground = if (on) highlightDrawable() else null
+        }
+    }
+
+    private fun moveSelection(keyCode: Int) {
+        val selectable = cellViews.indices.filter { cells[it] != null }
+        if (selectable.isEmpty()) {
+            selectedIndex = -1
+            settingsButton.requestFocus()
+            updateHighlight()
+            return
+        }
+        if (selectedIndex == -1) {
+            // Any arrow leaves the Settings button and highlights the first camera.
+            selectedIndex = selectable.first()
+            settingsButton.clearFocus()
+            updateHighlight()
+            return
+        }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && selectedIndex / gridColumns == 0) {
+            selectedIndex = -1
+            settingsButton.requestFocus()
+            updateHighlight()
+            return
+        }
+        val row = selectedIndex / gridColumns
+        val col = selectedIndex % gridColumns
+        var nr = row
+        var nc = col
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (col > 0) nc = col - 1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (col < gridColumns - 1) nc = col + 1
+            KeyEvent.KEYCODE_DPAD_UP -> if (row > 0) nr = row - 1
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (row < gridRows - 1) nr = row + 1
+        }
+        val target = nr * gridColumns + nc
+        selectedIndex = if (target in selectable) {
+            target
+        } else {
+            selectable.minByOrNull {
+                abs(it % gridColumns - nc) + abs(it / gridColumns - nr) * gridColumns
+            } ?: selectedIndex
+        }
+        settingsButton.clearFocus()
+        updateHighlight()
+    }
+
+    private fun cellGridParams(index: Int): GridLayout.LayoutParams {
+        val margin = resources.getDimensionPixelSize(R.dimen.tile_margin)
+        return GridLayout.LayoutParams(
+            GridLayout.spec(index / gridColumns, 1f),
+            GridLayout.spec(index % gridColumns, 1f)
+        ).apply {
+            width = 0
+            height = 0
+            setMargins(margin, margin, margin, margin)
+        }
+    }
+
+    private fun fullGridParams(): GridLayout.LayoutParams {
+        val margin = resources.getDimensionPixelSize(R.dimen.tile_margin)
+        return GridLayout.LayoutParams(
+            GridLayout.spec(0, 1f),
+            GridLayout.spec(0, 1f)
+        ).apply {
+            width = 0
+            height = 0
+            setMargins(margin, margin, margin, margin)
+        }
+    }
+
+    /** Shows one camera on the whole screen. Other cells are hidden, which also frees hub streams. */
+    private fun enterSingle(index: Int) {
+        val tile = cells.getOrNull(index) ?: return
+        hideOverlay()
+        hideHint()
+        mode = ViewMode.SINGLE
+        singleIndex = index
+        zoomScale = 1f
+        panX = 0f
+        panY = 0f
+        gridLayout.columnCount = 1
+        gridLayout.rowCount = 1
+        for (i in cellViews.indices) {
+            val v = cellViews[i]
+            if (i == index) {
+                v.layoutParams = fullGridParams()
+                v.visibility = View.VISIBLE
+                v.foreground = null
+            } else {
+                v.visibility = View.GONE
+            }
+        }
+        // Sound is on only for the camera on screen. kp2p streams have no sound.
+        tiles.forEach { it.setSoundEnabled(it === tile) }
+        applyZoom()
+        showHint(getString(R.string.single_hint), 6000)
+    }
+
+    /** Returns from one camera to the grid with all cameras. */
+    private fun exitSingle() {
+        tiles.forEach {
+            it.setSoundEnabled(false)
+            it.setZoom(1f, 0f, 0f)
+        }
+        mode = ViewMode.GRID
+        singleIndex = -1
+        zoomScale = 1f
+        panX = 0f
+        panY = 0f
+        gridLayout.columnCount = gridColumns
+        gridLayout.rowCount = gridRows
+        for (i in cellViews.indices) {
+            val v = cellViews[i]
+            v.layoutParams = cellGridParams(i)
+            v.visibility = View.VISIBLE
+            v.foreground = null
+        }
+        hideHint()
+        hideOverlay()
+    }
+
+    /** Cycles digital zoom on the single camera: 1x, 2x, 3x, back to 1x. */
+    private fun cycleZoom() {
+        zoomScale = when (zoomScale) {
+            1f -> 2f
+            2f -> 3f
+            else -> 1f
+        }
+        if (zoomScale == 1f) {
+            panX = 0f
+            panY = 0f
+        }
+        applyZoom()
+        val text = if (zoomScale == 1f) {
+            getString(R.string.single_hint)
+        } else {
+            getString(R.string.zoom_level, zoomScale.toInt()) + "  ·  " + getString(R.string.single_hint)
+        }
+        showHint(text, 4000)
+    }
+
+    private fun panSingle(keyCode: Int) {
+        if (zoomScale <= 1f) return
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> panX = (panX + 0.25f).coerceAtMost(1f)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> panX = (panX - 0.25f).coerceAtLeast(-1f)
+            KeyEvent.KEYCODE_DPAD_UP -> panY = (panY + 0.25f).coerceAtMost(1f)
+            KeyEvent.KEYCODE_DPAD_DOWN -> panY = (panY - 0.25f).coerceAtLeast(-1f)
+        }
+        applyZoom()
+    }
+
+    private fun applyZoom() {
+        cells.getOrNull(singleIndex)?.setZoom(zoomScale, panX, panY)
+    }
+
+    /** Digital zoom: scales the video view and moves it inside its clipping frame. */
+    private fun setViewZoom(view: View, scale: Float, panX: Float, panY: Float) {
+        view.scaleX = scale
+        view.scaleY = scale
+        val maxX = view.width * (scale - 1f) / 2f
+        val maxY = view.height * (scale - 1f) / 2f
+        view.translationX = panX.coerceIn(-1f, 1f) * maxX
+        view.translationY = panY.coerceIn(-1f, 1f) * maxY
     }
 
     private fun openSettings() {
@@ -201,28 +496,43 @@ class MainActivity : AppCompatActivity() {
         gridLayout.columnCount = columns
         gridLayout.rowCount = rows
 
-        val margin = resources.getDimensionPixelSize(R.dimen.tile_margin)
+        gridColumns = columns
+        gridRows = rows
+        cellViews.clear()
+        cells.clear()
+        mode = ViewMode.GRID
+        singleIndex = -1
+        zoomScale = 1f
+        panX = 0f
+        panY = 0f
+        handler.removeCallbacks(autoHideRunnable)
+        hideHint()
+        overlayVisible = false
+        settingsButton.visibility = View.GONE
+        selectedIndex = -1
+
         for (i in 0 until gridSize) {
-            val params = GridLayout.LayoutParams(
-                GridLayout.spec(i / columns, 1f),
-                GridLayout.spec(i % columns, 1f)
-            ).apply {
-                width = 0
-                height = 0
-                setMargins(margin, margin, margin, margin)
-            }
+            val params = cellGridParams(i)
             val feed = feeds.getOrNull(i)
+            val view: View
+            val tile: CameraTile?
             if (feed == null) {
-                gridLayout.addView(createEmptyTile(), params)
+                view = createEmptyTile()
+                tile = null
             } else if (Kp2pUrls.parse(feed.url) != null) {
-                val tile = createKp2pTile(feed)
-                gridLayout.addView(tile.root, params)
-                tiles.add(tile)
+                val t = createKp2pTile(feed)
+                view = t.root
+                tile = t
+                tiles.add(t)
             } else {
-                val tile = createTile(feed, streamType)
-                gridLayout.addView(tile.root, params)
-                tiles.add(tile)
+                val t = createTile(feed, streamType)
+                view = t.root
+                tile = t
+                tiles.add(t)
             }
+            gridLayout.addView(view, params)
+            cellViews.add(view)
+            cells.add(tile)
         }
 
         val hasFeeds = feeds.isNotEmpty()
@@ -253,11 +563,14 @@ class MainActivity : AppCompatActivity() {
 
     /** One camera cell that can start, pause and release itself. */
     private interface CameraTile {
+        val root: View
         fun resume()
         fun pause()
         fun release()
         fun preparePlayer()
         fun showNoNetwork()
+        fun setSoundEnabled(on: Boolean)
+        fun setZoom(scale: Float, panX: Float, panY: Float)
     }
 
     private fun createTile(feed: CameraFeed, streamType: StreamType): FeedTile {
@@ -461,7 +774,7 @@ class MainActivity : AppCompatActivity() {
 
     /** One camera cell: player, status overlay and the camera name under the video. */
     private inner class FeedTile(
-        val root: LinearLayout,
+        override val root: LinearLayout,
         private val playerView: PlayerView,
         private val statusView: TextView,
         private val feed: CameraFeed,
@@ -469,6 +782,7 @@ class MainActivity : AppCompatActivity() {
     ) : CameraTile {
         private var player: ExoPlayer? = null
         private var retrying = false
+        private var soundOn = false
         private val retryRunnable = Runnable {
             retrying = false
             preparePlayer()
@@ -507,7 +821,7 @@ class MainActivity : AppCompatActivity() {
                 .setWakeMode(C.WAKE_MODE_NONE)
                 .build()
             player = p
-            p.volume = 0f
+            p.volume = if (soundOn) 1f else 0f
             p.addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
                     if (!isActive()) return
@@ -562,6 +876,15 @@ class MainActivity : AppCompatActivity() {
             showStatus(getString(R.string.no_network))
         }
 
+        override fun setSoundEnabled(on: Boolean) {
+            soundOn = on
+            player?.volume = if (on) 1f else 0f
+        }
+
+        override fun setZoom(scale: Float, panX: Float, panY: Float) {
+            setViewZoom(playerView, scale, panX, panY)
+        }
+
         private fun showStatus(text: String) {
             statusView.text = text
             statusView.visibility = View.VISIBLE
@@ -574,7 +897,7 @@ class MainActivity : AppCompatActivity() {
 
     /** One kp2p camera cell: WebSocket session, MediaCodec decoder and status overlay. */
     private inner class Kp2pTile(
-        val root: LinearLayout,
+        override val root: LinearLayout,
         private val surfaceView: SurfaceView,
         private val statusView: TextView,
         private val feed: CameraFeed
@@ -639,6 +962,13 @@ class MainActivity : AppCompatActivity() {
         override fun showNoNetwork() {
             showStatus(getString(R.string.no_network))
             stopStream()
+        }
+
+        // kp2p video from this hub has no sound track; the method keeps the tile interface uniform.
+        override fun setSoundEnabled(on: Boolean) = Unit
+
+        override fun setZoom(scale: Float, panX: Float, panY: Float) {
+            setViewZoom(surfaceView, scale, panX, panY)
         }
 
         private fun startStream() {

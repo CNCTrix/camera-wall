@@ -11,6 +11,9 @@
     <string name="connecting">Connecting…</string>
     <string name="reconnecting_in">Reconnecting in %1$d s</string>
     <string name="back_again_to_exit">Press Back again to exit</string>
+    <string name="grid_hint">Arrows: choose a camera or Settings. OK: select. Back: close.</string>
+    <string name="single_hint">OK: zoom 1x, 2x, 3x. Arrows: move the view. Back: all cameras.</string>
+    <string name="zoom_level">Zoom %1$dx</string>
 
     <string name="label_grid_size">Grid size (number of cameras)</string>
     <string name="label_stream_type">Stream type</string>

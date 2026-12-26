@@ -181,7 +181,17 @@ Back yard | rtsp://user:pass@nvr-host:554/Streaming/Channels/301
   `rtsps://` always uses RTSP.
 - RTSP is forced over RTP/TCP (better for Wi-Fi and NAT). Media3 RTSP plays H.264/AAC streams.
   H.265 RTSP streams usually fail on Fire TV; use the NVR H.264 substream or HLS for those.
-- Each feed is muted. There is no audio output and no on-screen player control bar.
+- The grid is muted. There is no on-screen player control bar.
+- **Remote controls on the grid**: the Settings button is hidden. Press OK (center button) to show
+  the overlay: the Settings button appears at the top right and a hint shows at the bottom. Press
+  OK again to open Settings, or use the D-pad arrows to highlight a camera and press OK to show it
+  full screen. Press Back to close the overlay. The overlay hides by itself after 5 s without a
+  key press.
+- **Single camera view**: OK cycles digital zoom 1x, 2x, 3x, 1x. Arrows move the view while
+  zoomed. Back returns to the grid with all cameras. The other cells are hidden and their streams
+  stop; they restart when you go back. Zoom on kp2p streams is untested on all Fire TV models.
+- **Sound**: single camera view turns sound on for HLS and RTSP feeds; the grid stays muted. Video
+  from the kp2p hub has no sound track in this app, so kp2p cameras stay silent.
 - The camera name is shown under each feed. Empty cells show "Empty slot".
 - If a feed drops or ends, that feed reconnects automatically (2 s after the stream ends, 5 s after
   an error).
@@ -217,7 +227,8 @@ Run this on the Fire TV after the install. The app is a debug build.
 
 1. **Apps row**: Camera Wall appears in the Fire TV Apps row with its icon and banner. The app
    starts from the Apps row and shows its full-screen screen.
-2. **D-pad focus**: focus is on the Settings button (orange highlight). OK opens Settings. In
+2. **D-pad controls**: the Settings button is hidden on the grid. OK shows the overlay with the
+   Settings button highlighted at the top right. OK again opens Settings. In
    Settings, the D-pad moves between grid size buttons, stream type buttons, the NVR address box,
    the NVR user box, the NVR password box, the Cameras to add box, **Find NVR and cameras**, the
    camera text box, Save and Test connection. Every focused item is easy to see.
@@ -240,8 +251,10 @@ Run this on the Fire TV after the install. The app is a debug build.
    about 5 s.
 8. **Stream drop**: block or restart one camera stream on the NVR. Only that feed shows
    "Reconnecting in 5 s" and it resumes on its own.
-9. **Back button**: one Back on the grid shows "Press Back again to exit" and does not close the
-   app. Back in Settings only closes Settings.
+9. **Back button**: with the overlay hidden, one Back on the grid shows "Press Back again to exit"
+   and does not close the app. Back in Settings only closes Settings and returns to the clean grid.
+   Back while the overlay is shown only closes the overlay. In single camera view, Back returns to
+   the grid with all cameras.
 10. **Held Back key**: hold Back on the grid for 3 s and release. The grid shows "Press Back again
     to exit" once and the app stays open. A held Back counts as one press. Open Settings and press
     Back to return. One Back on the grid shows the message again and does not close the app.
